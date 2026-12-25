@@ -22,14 +22,17 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalView
 import androidx.core.content.ContextCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.avencode.android.cloud.CloudServerConfig
 import com.avencode.android.taskagent.AgyColorScheme
@@ -97,6 +100,13 @@ class MainActivity : ComponentActivity() {
                 AgyColorScheme.LIGHT -> false
                 AgyColorScheme.SYSTEM -> isSystemDark
                 AgyColorScheme.DARK -> true
+            }
+            val view = LocalView.current
+            SideEffect {
+                val window = this@MainActivity.window
+                val controller = WindowCompat.getInsetsController(window, view)
+                controller.isAppearanceLightStatusBars = !darkMode
+                controller.isAppearanceLightNavigationBars = !darkMode
             }
 
             AvencodeTheme(darkMode = darkMode) {

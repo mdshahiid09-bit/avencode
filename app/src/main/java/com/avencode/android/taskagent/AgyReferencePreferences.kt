@@ -118,7 +118,7 @@ object AgyReferencePreferences {
     private const val KEY_PROFILE_PICTURE = "profile_picture"
     private const val KEY_PROFILE_PLAN = "profile_plan"
 
-    private val _colorScheme = MutableStateFlow(AgyColorScheme.DARK)
+    private val _colorScheme = MutableStateFlow(AgyColorScheme.LIGHT)
     val colorSchemeFlow: StateFlow<AgyColorScheme> = _colorScheme.asStateFlow()
 
     private val _logoVariant = MutableStateFlow(AgyLogoVariant.FULL_COLOR)
@@ -138,7 +138,7 @@ object AgyReferencePreferences {
         synchronized(this) {
             if (initialized) return
             val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            _colorScheme.value = AgyColorScheme.fromId(prefs.getString(KEY_COLOR_SCHEME, AgyColorScheme.DARK.id))
+            _colorScheme.value = AgyColorScheme.fromId(prefs.getString(KEY_COLOR_SCHEME, AgyColorScheme.LIGHT.id))
             _logoVariant.value = AgyLogoVariant.fromId(prefs.getString(KEY_LOGO_VARIANT, AgyLogoVariant.FULL_COLOR.id))
             _profile.value = AgyProfileInfo(
                 email = prefs.getString(KEY_PROFILE_EMAIL, "").orEmpty().trim(),
