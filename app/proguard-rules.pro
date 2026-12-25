@@ -1,0 +1,9 @@
+-keepattributes *Annotation*
+-keepclassmembers class kotlinx.serialization.** { *; }
+-keep,allowobfuscation,allowshrinking interface kotlinx.serialization.KSerializer
+-keepclassmembers class com.avencode.android.taskagent.** { *; }
+-keepclassmembers class com.avencode.android.terminal.** { *; }
+-keepclassmembers class com.avencode.android.data.** { *; }
+-keepclassmembers class com.avencode.android.security.** { *; }
+-dontwarn okhttp3.**
+-dontwarn okio.**

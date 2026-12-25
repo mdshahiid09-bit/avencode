@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <cache-path
+        name="buildstudio_exports"
+        path="buildstudio_exports/" />
+    <files-path
+        name="buildstudio_projects"
+        path="buildstudio/" />
+    <files-path
+        name="chat_attachments"
+        path="chat_attachments/" />
+    <cache-path
+        name="camera_captures"
+        path="camera_captures/" />
+    <cache-path
+        name="task_camera"
+        path="task_camera/" />
+    <cache-path
+        name="shared_task_media"
+        path="shared_task_media/" />
+    <cache-path
+        name="backups"
+        path="backups/" />
+    <external-path
+        name="external_storage"
+        path="." />
+    <external-files-path
+        name="external_files"
+        path="." />
+</paths>

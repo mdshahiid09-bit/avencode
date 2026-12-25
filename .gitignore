@@ -1,0 +1,25 @@
+# Gradle & Build
+.gradle/
+.kotlin/
+build/
+app/build/
+captures/
+*.apk
+*.aab
+*.dex
+*.class
+
+# Local config & secrets
+local.properties
+*.jks
+*.keystore
+.env
+
+# IDE
+.idea/
+*.iml
+.DS_Store
+
+# Bundled binary downloaded by CI (never commit large native binaries)
+app/src/main/jniLibs/arm64-v8a/libproot.so
+app/src/main/jniLibs/arm64-v8a/libproot_loader.so
