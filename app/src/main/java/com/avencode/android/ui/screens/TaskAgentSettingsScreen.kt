@@ -1776,7 +1776,6 @@ private fun SafeTrashSection(
         Spacer(modifier = Modifier.height(6.dp))
         ActionPill("Check Health", tint = VenomColors.CyanAccent) {
             com.avencode.android.terminal.VenomBridgeService.start(sandboxContext, keepAlive24x7 = true)
-            onFeedback("Checking Cloud Server health...")
         }
     }
     Spacer(modifier = Modifier.height(10.dp))
