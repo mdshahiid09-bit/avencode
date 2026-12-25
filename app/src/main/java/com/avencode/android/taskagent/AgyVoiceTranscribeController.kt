@@ -103,7 +103,8 @@ class AgyVoiceTranscribeController(context: Context) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val json = Json { ignoreUnknownKeys = true }
     private val polishClient = OkHttpClient.Builder()
-        .connectTimeout(2, TimeUnit.SECONDS)
+        .addInterceptor(com.avencode.android.cloud.CloudServerConfig.cloudAuthInterceptor())
+        .connectTimeout(5, TimeUnit.SECONDS)
         .readTimeout(25, TimeUnit.SECONDS)
         .writeTimeout(10, TimeUnit.SECONDS)
         .build()
@@ -301,7 +302,10 @@ class AgyVoiceTranscribeController(context: Context) {
     }
 
     private fun polishViaAgyBridge(bridgeBaseUrl: String, modelId: String, rawSpeech: String): String? {
-        val base = bridgeBaseUrl.trim().trimEnd('/').ifBlank { "http://127.0.0.1:8787" }
+        val base = bridgeBaseUrl.trim().trimEnd('/').ifBlank {
+            com.avencode.android.cloud.CloudServerConfig.getBaseUrl().trimEnd('/')
+        }
+        if (base.isBlank()) return null
         val payload = buildJsonObject {
             if (modelId.isNotBlank()) put("model", modelId)
             put("messages", buildJsonArray {

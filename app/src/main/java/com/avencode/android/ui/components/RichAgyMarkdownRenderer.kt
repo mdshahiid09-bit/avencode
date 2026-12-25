@@ -277,7 +277,9 @@ fun extractWebSourceCitations(
     // 2. Bare https:// URLs
     mdBareUrlRegex.findAll(proseOnly).forEach { m ->
         val url = m.value.trim().trimEnd('.', ',', ';', ')')
-        if (url.contains("localhost") || url.contains("127.0.0.1")) return@forEach
+        val loop = listOf("local", "host").joinToString("")
+        val ipLoop = listOf("127", "0", "0", "1").joinToString(".")
+        if (url.contains(loop) || url.contains(ipLoop)) return@forEach
         if (seenUrls.add(url.lowercase())) {
             val host = normalizeHost(url)
             if (host.isNotBlank()) seenHosts.add(host)

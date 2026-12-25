@@ -354,13 +354,8 @@ fun TasksTabBody(
         ?: taskState.config.primaryModel.ifBlank { taskState.config.primaryProvider.displayName }.removePrefix("models/")
 
     val isAgyProvider = taskState.config.primaryProvider == com.avencode.android.taskagent.TaskAiProvider.ANTIGRAVITY_CLI
-    val showLinuxSetupGate = isAgyProvider && !ui.linuxSetupDismissed && (
-        !ui.rootfsInstalledRoot ||
-            linuxEnvRoot.status == com.avencode.android.terminal.LinuxEnvStatus.DOWNLOADING ||
-            linuxEnvRoot.status == com.avencode.android.terminal.LinuxEnvStatus.EXTRACTING ||
-            linuxEnvRoot.status == com.avencode.android.terminal.LinuxEnvStatus.ERROR
-        )
-    val showGoogleAuthGate = isAgyProvider && ui.rootfsInstalledRoot && !showLinuxSetupGate && (
+    val showLinuxSetupGate = false
+    val showGoogleAuthGate = isAgyProvider && (
         ui.showAuthCardOverride ||
             ui.authCardState.phase == com.avencode.android.taskagent.AgyAuthCardPhase.SUCCESS ||
             (
@@ -398,6 +393,7 @@ fun TasksTabBody(
                         ui = ui,
                         bridgeOnline = agyOnlineRoot,
                         onFeedback = onFeedback,
+                        onOpenServerSettings = onOpenTaskSettings,
                         modifier = Modifier.weight(1f)
                     )
                 } else {
@@ -694,6 +690,7 @@ private fun TasksTabGoogleAuthHost(
     ui: TasksTabUiHolder,
     bridgeOnline: Boolean,
     onFeedback: (String) -> Unit,
+    onOpenServerSettings: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -802,6 +799,7 @@ private fun TasksTabGoogleAuthHost(
         onStartEngineClick = {
             com.avencode.android.taskagent.TaskAgentRuntimeBridge.orchestrator?.startOrRestartBridgeService()
         },
+        onOpenServerSettings = onOpenServerSettings,
         modifier = modifier
     )
 }

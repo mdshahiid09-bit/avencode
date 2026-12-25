@@ -14,7 +14,7 @@ import java.nio.charset.StandardCharsets
 
 /**
  * Distinct 4-state auth/engine model preventing false "Sign in with Google" screens
- * while the Built-In Linux engine / :8787 bridge is still booting or restarting.
+ * while the Cloud Backend is still waking up or reconnecting.
  */
 enum class AgySessionAuthState {
     BOOTING_WITH_SAVED_SESSION,
@@ -30,7 +30,7 @@ enum class AgySessionAuthState {
  *   1) EncryptedSharedPreferences ("venom_agy_auth_mirror_enc", AES256_SIV/GCM)
  *   2) Persistent app-private filesDir/agy_auth_vault/mirror_state.json + file backups
  * - Detects APK versionCode changes and missing/empty PRoot vault files, then silently
- *   restores them BEFORE starting the :8787 bridge or launching `agy`.
+ *   restores them BEFORE connecting to the Cloud Backend or launching `agy`.
  */
 object AgyAuthPersistenceMirror {
     private const val MIRROR_DIR_NAME = "agy_auth_vault"
@@ -195,7 +195,7 @@ object AgyAuthPersistenceMirror {
         pollWindow()?.let { return it }
 
         val reason = lastStatus.errorMessage?.takeIf { it.isNotBlank() }
-            ?: "Bridge did not respond on :8787 after auto-restart (~${(backoffDelaysMs.sum() * 2) / 1000}s)."
+            ?: "Cloud Server did not respond after retry (~${(backoffDelaysMs.sum() * 2) / 1000}s)."
         return ReconnectOutcome(
             finalState = AgySessionAuthState.BOOTING_WITH_SAVED_SESSION,
             reconnectFailed = true,
@@ -379,7 +379,7 @@ object AgyAuthPersistenceMirror {
 
     /**
      * Silently restores missing/empty PRoot auth vault and /root/.gemini / /root/.local files
-     * BEFORE starting the :8787 bridge or launching `agy`.
+     * BEFORE connecting to the Cloud Backend or launching `agy`.
      */
     fun restoreIfMissingOrStale(context: Context): Boolean {
         return runCatching {

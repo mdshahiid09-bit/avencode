@@ -17,7 +17,7 @@ class AgyAuthStateMachineTest {
         assertEquals(raw, AgyAuthStateMachine.extractAuthorizeCode("  \"$raw\"  "))
         assertEquals(
             raw,
-            AgyAuthStateMachine.extractAuthorizeCode("http://127.0.0.1:8787/oauth/callback?state=xyz&code=$raw&scope=email")
+            AgyAuthStateMachine.extractAuthorizeCode("https://cloud.example.com/oauth/callback?state=xyz&code=$raw&scope=email")
         )
         assertEquals("", AgyAuthStateMachine.extractAuthorizeCode("   "))
     }
@@ -39,7 +39,7 @@ class AgyAuthStateMachineTest {
         assertTrue(
             AgyAuthStateMachine.detectPasteBurst(
                 "",
-                "http://localhost:8787/callback?code=4/0AY0e-g7SampleGoogleAuthCode_123456"
+                "https://cloud.example.com/callback?code=4/0AY0e-g7SampleGoogleAuthCode_123456"
             )
         )
     }

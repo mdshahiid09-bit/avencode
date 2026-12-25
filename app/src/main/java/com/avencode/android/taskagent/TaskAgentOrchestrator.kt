@@ -150,7 +150,7 @@ class TaskAgentOrchestrator(
                 refreshAgyBridgeStatus()
             }
         }
-        // Auto-sync Agy status the instant Built-In Linux Engine becomes reachable on 127.0.0.1:8787
+        // Auto-sync Agy status the instant the Cloud Backend health check succeeds
         scope.launch {
             var wasReachable = false
             com.avencode.android.terminal.VenomBridgeService.state.collect { svc ->
@@ -874,7 +874,7 @@ class TaskAgentOrchestrator(
 
     /**
      * Checks local Auth Vault cache off the Main thread, explicitly ensures the Built-In Linux
-     * Engine / :8787 bridge is started, polls with bounded backoff (~20s max), triggers 1 clean
+     * Cloud Backend is probed with bounded backoff (~20s max), triggers 1 clean
      * auto-restart if needed, and transitions cleanly to AUTHENTICATED, EXPIRED/UNAUTHENTICATED,
      * or Reconnect Failed (Retry/Logs pill) — NEVER spins infinitely!
      */

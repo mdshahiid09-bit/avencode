@@ -4,6 +4,7 @@ import android.app.Application
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.os.Build
+import com.avencode.android.cloud.CloudServerConfig
 import com.avencode.android.taskagent.liveactivity.AgyLiveActivityRuntime
 import com.avencode.android.taskagent.liveactivity.AgyTaskForegroundService
 import com.avencode.android.terminal.VenomLinuxEnvManager
@@ -13,7 +14,8 @@ class AvencodeApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         createNotificationChannels()
-        runCatching { AgyLiveActivityRuntime.init(this) }
+        runCatching { CloudServerConfig.init(this) }
+        runCatching { AgyLiveActivityRuntime.init(this, CloudServerConfig.getBaseUrl()) }
         runCatching { VenomLinuxEnvManager.refreshState(this) }
     }
 
@@ -24,10 +26,10 @@ class AvencodeApplication : Application() {
             nm.createNotificationChannel(
                 NotificationChannel(
                     CHANNEL_UNIFIED_STATUS,
-                    "AVENCODE Linux Engine",
+                    "AVENCODE Cloud Tasks",
                     NotificationManager.IMPORTANCE_MIN
                 ).apply {
-                    description = "Keeps the built-in ARM64 Linux PRoot bridge running silently"
+                    description = "Shows background task state for AVENCODE Cloud"
                     setShowBadge(false)
                 }
             )
@@ -39,7 +41,7 @@ class AvencodeApplication : Application() {
                     "Task Notifications",
                     NotificationManager.IMPORTANCE_DEFAULT
                 ).apply {
-                    description = "Notifies when background Antigravity tasks complete"
+                    description = "Notifies when background Antigravity cloud tasks complete"
                 }
             )
         }

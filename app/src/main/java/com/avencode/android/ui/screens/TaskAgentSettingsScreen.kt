@@ -75,7 +75,7 @@ private enum class TaskSettingsPage(val title: String, val subtitle: String, val
     AGY_QUOTA("Usage", "Plan status, Weekly & 5-hour limits", ""),
     APPEARANCE("Appearance", "System, Light or Dark", ""),
     AGY_EXTENSIONS("Agents, MCP & Plugins", "Manage agents, MCP servers, plugins and CLI console", "CLI"),
-    LINUX_ENGINE("Built-In Linux Engine", "ARM64 RootFS, PRoot runtime and zero-redownload repair", "Linux"),
+    LINUX_ENGINE("Cloud Server", "24x7 HTTPS backend URL, Bearer token and health check", "Cloud"),
     CODING_MEMORY("Workspace & Memory", "Sandbox or custom project folder and coding memory", "Memory"),
     RULES_MANAGER("Rules", "Custom instructions for Antigravity", ""),
     MEDIA_GEN("Image & Video Studio", "Google Flow, Veo, Imagen, Flux and custom media APIs", "Studio"),
@@ -852,22 +852,16 @@ private fun BuiltInLinuxEnginePage(
     onFeedback: (String) -> Unit
 ) {
     val context = LocalContext.current
-    val linuxState by com.avencode.android.terminal.VenomLinuxEnvManager.state.collectAsState()
+    val cloudState by com.avencode.android.cloud.CloudServerConfig.state.collectAsState()
     val bridgeSvc by com.avencode.android.terminal.VenomBridgeService.state.collectAsState()
-    var rootfsUrl by remember { mutableStateOf(com.avencode.android.terminal.VenomLinuxEnvManager.DEFAULT_ROOTFS_URL) }
-    var expectedSha256 by remember { mutableStateOf("") }
-
-    androidx.compose.runtime.LaunchedEffect(Unit) {
-        com.avencode.android.terminal.VenomLinuxEnvManager.refreshState(context)
-    }
-
-    var showAdvancedMirror by remember { mutableStateOf(false) }
+    var urlInput by remember(cloudState.cloudUrl) { mutableStateOf(cloudState.cloudUrl) }
+    var tokenInput by remember { mutableStateOf(com.avencode.android.cloud.CloudServerConfig.getToken()) }
+    var showToken by remember { mutableStateOf(false) }
 
     SettingsCard(
-        title = "Built-In ARM64 Linux Runtime",
-        subtitle = "Debian Bookworm + Node 22 + Python 3 + Git + Agy CLI (~400 MB)"
+        title = "24x7 Cloud Server",
+        subtitle = "HTTPS backend running real Antigravity CLI (zero local server on phone)"
     ) {
-        // Live Status + Download Telemetry Box
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -877,151 +871,57 @@ private fun BuiltInLinuxEnginePage(
                 .padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text(
-                    text = linuxState.currentStage.ifBlank {
-                        when (linuxState.status) {
-                            com.avencode.android.terminal.LinuxEnvStatus.INSTALLED -> "Installed & Ready"
-                            com.avencode.android.terminal.LinuxEnvStatus.ERROR -> "Attention Required"
-                            else -> "Not Installed"
-                        }
-                    },
-                    style = MaterialTheme.typography.labelLarge,
-                    color = when (linuxState.status) {
-                        com.avencode.android.terminal.LinuxEnvStatus.INSTALLED -> VenomColors.EmeraldAccent
-                        com.avencode.android.terminal.LinuxEnvStatus.ERROR -> VenomColors.CrimsonAccent
-                        com.avencode.android.terminal.LinuxEnvStatus.DOWNLOADING,
-                        com.avencode.android.terminal.LinuxEnvStatus.EXTRACTING -> VenomColors.CyanAccent
-                        else -> VenomColors.TextPrimary
-                    },
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.weight(1f)
-                )
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(if (linuxState.prootAvailable) VenomColors.EmeraldAccent.copy(alpha = 0.14f) else ClayColors.SurfaceWhite)
-                        .padding(horizontal = 8.dp, vertical = 3.dp)
-                ) {
-                    Text(
-                        text = if (linuxState.prootAvailable) "PRoot Ready" else "PRoot Check",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (linuxState.prootAvailable) VenomColors.EmeraldAccent else VenomColors.TextSecondary,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-            }
-
-            if (linuxState.status == com.avencode.android.terminal.LinuxEnvStatus.DOWNLOADING ||
-                linuxState.status == com.avencode.android.terminal.LinuxEnvStatus.EXTRACTING
-            ) {
-                Text(
-                    text = "Package: ${linuxState.currentFileName}" +
-                        if (linuxState.sourceLabel.isNotBlank()) " • Source: ${linuxState.sourceLabel}" else "",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = VenomColors.TextSecondary,
-                    fontFamily = FontFamily.Monospace
-                )
-                LinearProgressIndicator(
-                    progress = { (linuxState.progressPercent / 100f).coerceIn(0f, 1f) },
-                    modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(6.dp)),
-                    color = VenomColors.CyanAccent,
-                    trackColor = VenomColors.GlassFillStrong
-                )
-            }
-
             Text(
-                text = linuxState.statusMessage,
+                text = when {
+                    cloudState.checking -> "Checking /v1/health..."
+                    cloudState.online -> "Online (${cloudState.serviceName.ifBlank { "avencode-cloud-bridge" }}, up ${cloudState.uptimeSec}s)"
+                    cloudState.lastError.isNotBlank() -> cloudState.lastError
+                    else -> "Not connected yet"
+                },
                 style = MaterialTheme.typography.bodySmall,
-                color = VenomColors.TextSecondary
+                color = when {
+                    cloudState.online -> VenomColors.EmeraldAccent
+                    cloudState.lastError.isNotBlank() -> VenomColors.CrimsonAccent
+                    else -> VenomColors.TextSecondary
+                },
+                fontWeight = FontWeight.SemiBold
             )
         }
-
+        Spacer(modifier = Modifier.height(8.dp))
+        ClayTextField(
+            value = urlInput,
+            onValueChange = { urlInput = it },
+            label = "Cloud Server URL (HTTPS)",
+            placeholder = "https://avencode-cloud-bridge.onrender.com"
+        )
+        Spacer(modifier = Modifier.height(6.dp))
+        ClayTextField(
+            value = tokenInput,
+            onValueChange = { tokenInput = it },
+            label = "Cloud Bearer Token",
+            placeholder = "AVENCODE_CLOUD_TOKEN",
+            isSecret = !showToken
+        )
         Spacer(modifier = Modifier.height(8.dp))
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            when (linuxState.status) {
-                com.avencode.android.terminal.LinuxEnvStatus.DOWNLOADING,
-                com.avencode.android.terminal.LinuxEnvStatus.EXTRACTING -> {
-                    ActionPill("Cancel Download", tint = VenomColors.CrimsonAccent, modifier = Modifier.weight(1f)) {
-                        com.avencode.android.terminal.VenomLinuxEnvManager.cancelInstall(context)
-                        onFeedback("Linux Engine install cancelled.")
-                    }
-                }
-                com.avencode.android.terminal.LinuxEnvStatus.INSTALLED -> {
-                    ActionPill("Soft-Repair (0 MB)", tint = Color(0xFF0D9488), modifier = Modifier.weight(1f)) {
-                        val ok = com.avencode.android.terminal.VenomLinuxEnvManager.softRepairIfPresent(context)
-                        if (ok) com.avencode.android.taskagent.TaskAgentRuntimeBridge.orchestrator?.startOrRestartBridgeService()
-                        onFeedback(if (ok) "Linux Engine soft-repaired cleanly." else "RootFS missing — tap Reinstall.")
-                    }
-                    ActionPill("Uninstall", tint = VenomColors.GlassBorder, modifier = Modifier.weight(1f)) {
-                        com.avencode.android.terminal.VenomLinuxEnvManager.uninstall(context)
-                        onFeedback("Built-In Linux Engine uninstalled.")
-                    }
-                }
-                else -> {
-                    ActionPill("Download & Install (~400 MB)", tint = VenomColors.VioletAccent, modifier = Modifier.weight(1f)) {
-                        com.avencode.android.terminal.VenomLinuxEnvManager.startInstall(context, rootfsUrl, expectedSha256)
-                        onFeedback("Downloading venom-linux-arm64.tar.gz...")
-                    }
-                }
+            ActionPill(if (showToken) "Hide Token" else "Show Token", tint = VenomColors.GlassBorder) {
+                showToken = !showToken
             }
-        }
-
-        Spacer(modifier = Modifier.height(6.dp))
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(10.dp))
-                .clickable { showAdvancedMirror = !showAdvancedMirror }
-                .padding(vertical = 6.dp, horizontal = 2.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Text(
-                text = "Advanced Mirror URL & SHA-256",
-                style = MaterialTheme.typography.labelMedium,
-                color = VenomColors.TextSecondary,
-                fontWeight = FontWeight.Medium
-            )
-            Text(
-                text = if (showAdvancedMirror) "Hide" else "Show",
-                style = MaterialTheme.typography.labelSmall,
-                color = VenomColors.CyanAccent,
-                fontWeight = FontWeight.Bold
-            )
-        }
-
-        if (showAdvancedMirror) {
-            ClayTextField(
-                value = rootfsUrl,
-                onValueChange = { rootfsUrl = it },
-                label = "ARM64 RootFS Archive URL (.tar.gz)",
-                placeholder = com.avencode.android.terminal.VenomLinuxEnvManager.DEFAULT_ROOTFS_URL
-            )
-            Spacer(modifier = Modifier.height(6.dp))
-            ClayTextField(
-                value = expectedSha256,
-                onValueChange = { expectedSha256 = it },
-                label = "Optional SHA-256 Checksum",
-                placeholder = "Leave empty or paste 64-char SHA-256"
-            )
-            if (linuxState.status == com.avencode.android.terminal.LinuxEnvStatus.INSTALLED) {
-                Spacer(modifier = Modifier.height(8.dp))
-                ActionPill("Force Full Reinstall (~400 MB)", tint = Color(0xFF475569), modifier = Modifier.fillMaxWidth()) {
-                    com.avencode.android.terminal.VenomLinuxEnvManager.startInstall(context, rootfsUrl, expectedSha256, forceReinstall = true)
-                    onFeedback("Force reinstalling venom-linux-arm64.tar.gz...")
-                }
+            ActionPill("Test & Save", tint = VenomColors.EmeraldAccent, modifier = Modifier.weight(1f)) {
+                com.avencode.android.cloud.CloudServerConfig.saveConfig(context, urlInput.trim(), tokenInput.trim())
+                val normalized = com.avencode.android.cloud.CloudServerConfig.getBaseUrl()
+                onUpdateConfig { it.copy(agyBridgeUrl = normalized) }
+                com.avencode.android.taskagent.liveactivity.AgyLiveActivityRuntime.setBridgeUrl(normalized)
+                com.avencode.android.taskagent.AgyPermissionStore.setBridgeUrl(normalized)
+                com.avencode.android.terminal.VenomBridgeService.start(context, keepAlive24x7 = true)
+                onFeedback("Cloud Server saved. Checking /v1/health...")
             }
         }
     }
 
     SettingsCard(
-        title = "Engine Watchdog Service",
-        subtitle = "Mode: ${bridgeSvc.mode} • Restarts: ${bridgeSvc.restartCount}"
+        title = "Cloud Connection Monitor",
+        subtitle = "Mode: ${bridgeSvc.mode}"
     ) {
         Text(
             text = bridgeSvc.lastStatusText,
@@ -1858,58 +1758,25 @@ private fun SafeTrashSection(
         }
     }
     Spacer(modifier = Modifier.height(10.dp))
-    val linuxEnvState by com.avencode.android.terminal.VenomLinuxEnvManager.state.collectAsState()
-    var rootfsUrlInput by remember { mutableStateOf(com.avencode.android.terminal.VenomLinuxEnvManager.DEFAULT_ROOTFS_URL) }
-    androidx.compose.runtime.LaunchedEffect(Unit) {
-        com.avencode.android.terminal.VenomLinuxEnvManager.refreshState(sandboxContext)
-    }
+    val cloudInlineState by com.avencode.android.cloud.CloudServerConfig.state.collectAsState()
     SettingsCard(
-        title = "Venom Built-In Linux Engine (~350–400 MB)",
-        subtitle = "Standalone ARM64 Linux RootFS (Python 3, Node.js, Git, Bash) — Zero Termux required"
+        title = "AVENCODE 24x7 Cloud Backend",
+        subtitle = "Runs online over HTTPS — zero local server or 400 MB downloads"
     ) {
         Text(
-            text = linuxEnvState.statusMessage,
+            text = when {
+                cloudInlineState.online -> "Online: ${cloudInlineState.cloudUrl}"
+                cloudInlineState.lastError.isNotBlank() -> cloudInlineState.lastError
+                else -> "Configure URL & Token under Cloud Server settings."
+            },
             style = MaterialTheme.typography.bodySmall,
-            color = if (linuxEnvState.status == com.avencode.android.terminal.LinuxEnvStatus.ERROR) VenomColors.CrimsonAccent else VenomColors.TextPrimary,
+            color = if (cloudInlineState.online) VenomColors.EmeraldAccent else VenomColors.TextSecondary,
             fontWeight = FontWeight.SemiBold
         )
-        if (linuxEnvState.status == com.avencode.android.terminal.LinuxEnvStatus.DOWNLOADING ||
-            linuxEnvState.status == com.avencode.android.terminal.LinuxEnvStatus.EXTRACTING
-        ) {
-            Spacer(modifier = Modifier.height(6.dp))
-            LinearProgressIndicator(
-                progress = { (linuxEnvState.progressPercent / 100f).coerceIn(0f, 1f) },
-                modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(4.dp)),
-                color = VenomColors.CyanAccent
-            )
-        }
         Spacer(modifier = Modifier.height(6.dp))
-        ClayTextField(
-            value = rootfsUrlInput,
-            onValueChange = { rootfsUrlInput = it },
-            label = "ARM64 RootFS (.tar.gz) Release URL",
-            placeholder = com.avencode.android.terminal.VenomLinuxEnvManager.DEFAULT_ROOTFS_URL
-        )
-        Spacer(modifier = Modifier.height(8.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            when (linuxEnvState.status) {
-                com.avencode.android.terminal.LinuxEnvStatus.DOWNLOADING,
-                com.avencode.android.terminal.LinuxEnvStatus.EXTRACTING -> {
-                    ActionPill("Cancel", tint = VenomColors.CrimsonAccent) {
-                        com.avencode.android.terminal.VenomLinuxEnvManager.cancelInstall(sandboxContext)
-                    }
-                }
-                com.avencode.android.terminal.LinuxEnvStatus.INSTALLED -> {
-                    ActionPill("Uninstall (Free Space)", tint = VenomColors.CrimsonAccent) {
-                        com.avencode.android.terminal.VenomLinuxEnvManager.uninstall(sandboxContext)
-                    }
-                }
-                else -> {
-                    ActionPill("Download & Install", tint = VenomColors.EmeraldAccent) {
-                        com.avencode.android.terminal.VenomLinuxEnvManager.startInstall(sandboxContext, rootfsUrlInput)
-                    }
-                }
-            }
+        ActionPill("Check Health", tint = VenomColors.CyanAccent) {
+            com.avencode.android.terminal.VenomBridgeService.start(sandboxContext, keepAlive24x7 = true)
+            onFeedback("Checking Cloud Server health...")
         }
     }
     Spacer(modifier = Modifier.height(10.dp))
@@ -2167,11 +2034,13 @@ private fun ClayTextField(
     value: String,
     onValueChange: (String) -> Unit,
     label: String,
-    placeholder: String
+    placeholder: String,
+    isSecret: Boolean = false
 ) {
     OutlinedTextField(
         value = value,
         onValueChange = onValueChange,
+        visualTransformation = if (isSecret) PasswordVisualTransformation() else VisualTransformation.None,
         label = { Text(label, color = VenomColors.TextSecondary) },
         placeholder = { Text(placeholder, color = VenomColors.TextMuted) },
         singleLine = true,

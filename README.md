@@ -1,20 +1,31 @@
-# AVENCODE
+# AVENCODE (24x7 Cloud Edition)
 
-Standalone Antigravity CLI Chatbot & Linux Coding Studio for Android (`com.avencode.android`), ported cleanly from the real, device-verified Venom Ai Tasks Tab + Live Activity + PRoot architecture.
+Standalone Antigravity CLI Chatbot & Coding Studio for Android (`com.avencode.android`), powered by a **100% 24x7 Online Cloud HTTPS** backend.
 
-## Highlights
-- **Real ARM64 Linux PRoot Engine (~400 MB):** Full Debian Bookworm ARM64 RootFS with Node.js 22, npm, Python 3, Git, ripgrep, jq, sqlite3, and real Antigravity CLI (`agy`). Includes live download/extract telemetry, mirror fallback, and zero-redownload Soft-Repair.
-- **Persistent External Auth Vault:** Bind-mounts `filesDir/agy_auth_vault` strictly to `/root/.config`, `/root/.local/state`, `/root/.antigravity`, and `/root/.agy` (never `/root/.local/share` wholesale).
-- **Real Linux PTY Google OAuth:** Spawns `agy login` inside a real `python3` `pty.openpty()` TTY, opens the OAuth URL in Chrome Custom Tabs, extracts `?code=...`, and pipes the code directly into the active PKCE session.
-- **Bridge Identity & Port Isolation:** Verifies `/v1/ping` identity (`venom-agy-bridge` + `authLoginSupported: true`) and automatically falls back from `:8787` to `:8797` if occupied.
-- **Live Activity, Approvals & ShadowGit Undo:** Real NDJSON `/v1/chat/stream` + `transcript.jsonl` tailing with secret masking, collapsible step pills, inline diffs, `PreToolUse` command approval hooks, detached process-group Stop, `ShadowGit` 1-tap rollback, and SQLite WAL persistence.
-- **Obsidian Studio UI:** Jetpack Compose + Material 3 with Dark Obsidian Studio default and matched crisp Light Mode, explicit `LocalContentColor` everywhere, and zero emojis.
+- **Zero local server on Android**
+- **Zero `127.0.0.1` / loopback calls**
+- **Zero 400 MB RootFS downloads on your phone**
+- **Zero port collisions or HTTP 401 conflicts with Venom Ai**
 
-## Build
+## Architecture
+- `server/avencode_cloud_bridge.mjs` — Pure Node.js cloud bridge wrapping the real Antigravity CLI (`agy`) over `0.0.0.0:$PORT` with `Authorization: Bearer $AVENCODE_CLOUD_TOKEN`, unauthenticated `GET /v1/health`, real `python3 pty.openpty()` Google OAuth, `PreToolUse` approval hooks, NDJSON `/v1/chat/stream`, `/v1/stop` process-group kill, and optional `AGY_AUTH_BUNDLE_B64` auth restore across redeploys.
+- `server/Dockerfile` — `node:20-bookworm-slim` with `python3`, `git`, `curl`, and real `agy` CLI.
+- `render.yaml` — 1-click Render Docker Web Service blueprint (`healthCheckPath: /v1/health`).
+- `app/` — Pure online Jetpack Compose + Material 3 Android app with `CloudServerConfig` (`EncryptedSharedPreferences`), instant `/v1/health` setup screen, clean single-CTA Google Sign-In card, friendly HTTP 401 messages, Live Activity timeline, diffs, Approvals, Undo, SQLite WAL persistence, and Obsidian Studio Dark/Light theme.
+
+## Deploy Backend to Render (1-Click)
+1. Push this repository to GitHub.
+2. Open [Render Dashboard](https://dashboard.render.com) -> **New** -> **Blueprint**.
+3. Select `mdshahiid09-bit/avencode` (auto-reads `render.yaml`).
+4. Click **Apply**. Render generates a secure `AVENCODE_CLOUD_TOKEN` and deploys `https://<your-service>.onrender.com`.
+5. Copy your **Service URL** and **`AVENCODE_CLOUD_TOKEN`** from Render Environment settings.
+6. Optional free-tier keep-alive: point any uptime monitor (e.g. UptimeRobot) at `GET https://<your-service>.onrender.com/v1/health` every 10 minutes.
+7. Optional persistent Google login across redeploys: after signing in once in the app, call `POST /v1/auth/export-bundle` with your Bearer token and paste `bundleBase64` into Render's `AGY_AUTH_BUNDLE_B64` env var.
+
+## Android App Verification
 ```bash
 python3 scripts/check_zero_emoji.py
+node --check server/avencode_cloud_bridge.mjs
+grep -rnE "127\.0\.0\.1|8787|8797" app/src/
 gradle testDebugUnitTest assembleDebug --build-cache --parallel -x lintDebug
 ```
-
-## CI/CD
-Push to `main` or dispatch `.github/workflows/android-debug.yml` to verify zero-emoji policy, bundle ARM64 `libproot.so`, run unit tests, build `app-debug.apk`, and upload it as an artifact.

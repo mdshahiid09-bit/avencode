@@ -20,7 +20,8 @@
 import http from "node:http";
 import https from "node:https";
 import os from "node:os";
-import { execFile, spawn } from "node:child_process";
+import crypto from "node:crypto";
+import { execFile, execSync, spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -28,8 +29,36 @@ process.on("uncaughtException", (err) => console.error("[Venom-AGY] uncaughtExce
 process.on("unhandledRejection", (err) => console.error("[Venom-AGY] unhandledRejection:", err?.message || err));
 const cliPortIdx = process.argv.indexOf("--port");
 const cliPort = cliPortIdx >= 0 && process.argv[cliPortIdx + 1] ? Number(process.argv[cliPortIdx + 1]) : 0;
-const PORT = Number(cliPort || process.env.VENOM_AGY_PORT || 8787);
-const HOST = "127.0.0.1";
+const PORT = Number(cliPort || process.env.PORT || process.env.AVENCODE_PORT || 8080);
+const HOST = process.env.HOST || "0.0.0.0";
+const CLOUD_TOKEN = String(process.env.AVENCODE_CLOUD_TOKEN || "").trim();
+
+function verifyBearerToken(req) {
+  if (!CLOUD_TOKEN) return true;
+  const authHeader = String(req.headers["authorization"] || "");
+  if (!authHeader.startsWith("Bearer ")) return false;
+  const provided = authHeader.slice(7).trim();
+  const a = Buffer.from(provided, "utf8");
+  const b = Buffer.from(CLOUD_TOKEN, "utf8");
+  if (a.length !== b.length) return false;
+  return crypto.timingSafeEqual(a, b);
+}
+
+function restoreAuthBundleFromEnv() {
+  const b64 = String(process.env.AGY_AUTH_BUNDLE_B64 || "").trim();
+  if (!b64) return;
+  try {
+    const tmpTar = "/tmp/agy_auth_bundle.tar.gz";
+    fs.writeFileSync(tmpTar, Buffer.from(b64, "base64"));
+    execSync("tar -xzf " + tmpTar + " -C /", { stdio: "ignore" });
+    fs.unlinkSync(tmpTar);
+    console.log("[AVENCODE-Cloud] Restored persistent Google auth bundle from AGY_AUTH_BUNDLE_B64");
+  } catch (err) {
+    console.error("[AVENCODE-Cloud] Failed to restore AGY_AUTH_BUNDLE_B64:", err?.message || err);
+  }
+}
+
+restoreAuthBundleFromEnv();
 const AGY_BIN = process.env.AGY_BIN || (
   fs.existsSync("/root/.local/bin/agy") ? "/root/.local/bin/agy" :
   fs.existsSync("/usr/local/bin/agy") ? "/usr/local/bin/agy" :
@@ -508,7 +537,7 @@ process.stdin.on("end", () => {
   });
   const req = http.request(
     { hostname: "127.0.0.1", port: ${PORT}, path: "/v1/approvals/wait", method: "POST",
-      headers: { "Content-Type": "application/json", "Content-Length": Buffer.byteLength(body) }, timeout: 118000 },
+      headers: { "Content-Type": "application/json", "Content-Length": Buffer.byteLength(body), ...(process.env.AVENCODE_CLOUD_TOKEN ? { "Authorization": "Bearer " + process.env.AVENCODE_CLOUD_TOKEN } : {}) }, timeout: 118000 },
     (res) => {
       let out = "";
       res.on("data", (c) => (out += c));
@@ -1551,16 +1580,51 @@ const server = http.createServer(async (req, res) => {
 
   const url = (req.url || "/").split("?")[0].replace(/^\/v1\/v1\//, "/v1/").replace(/\/+$/, "") || "/";
 
+  if (req.method === "GET" && (url === "/v1/health" || url === "/health")) {
+    return sendJson(res, 200, {
+      ok: true,
+      service: "avencode-cloud-bridge",
+      status: "online",
+      uptimeSec: Math.floor((Date.now() - STARTED_AT) / 1000),
+    });
+  }
+
+  if (!verifyBearerToken(req)) {
+    return sendJson(res, 401, {
+      ok: false,
+      error: { message: "Unauthorized" },
+    });
+  }
+
   if (req.method === "GET" && url === "/v1/ping") {
     return sendJson(res, 200, {
       ok: true,
-      service: "venom-agy-bridge",
+      service: "avencode-cloud-bridge",
       authLoginSupported: true,
+      cloudMode: true,
       bridgeOnline: true,
       port: PORT,
       pid: process.pid,
       uptimeSec: Math.floor((Date.now() - STARTED_AT) / 1000),
     });
+  }
+
+  if (req.method === "POST" && url === "/v1/auth/export-bundle") {
+    try {
+      const dirs = ["/root/.config", "/root/.local/state", "/root/.antigravity", "/root/.agy"]
+        .filter((d) => fs.existsSync(d))
+        .map((d) => d.replace(/^\//, ""));
+      if (dirs.length === 0) {
+        return sendJson(res, 404, { ok: false, message: "No auth directories found yet." });
+      }
+      const tmpOut = "/tmp/agy_auth_export.tar.gz";
+      execSync("tar -czf " + tmpOut + " -C / " + dirs.join(" "), { stdio: "ignore" });
+      const b64 = fs.readFileSync(tmpOut).toString("base64");
+      fs.unlinkSync(tmpOut);
+      return sendJson(res, 200, { ok: true, bundleBase64: b64, dirs });
+    } catch (err) {
+      return sendJson(res, 500, { ok: false, message: String(err?.message || err) });
+    }
   }
 
   if (req.method === "GET" && url === "/v1/preview/status") {
@@ -1581,7 +1645,7 @@ const server = http.createServer(async (req, res) => {
     return sendJson(res, 200, { ok: true, message: "Localhost preview server stopped." });
   }
 
-  if (req.method === "GET" && (url === "/" || url === "/v1/status")) {
+  if (req.method === "GET" && (url === "/" || url === "/v1/status" || url === "/v1/auth/status")) {
     const forceFresh = (req.url || "").includes("fresh=1");
     const st = await getCachedOrFreshStatus(forceFresh);
     return sendJson(res, 200, st);
@@ -1747,7 +1811,7 @@ const server = http.createServer(async (req, res) => {
     return sendJson(res, 200, { ok: true, id, decision: rawDecision });
   }
 
-  if (req.method === "POST" && url === "/v1/chat/stop") {
+  if (req.method === "POST" && (url === "/v1/chat/stop" || url === "/v1/stop")) {
     const stopBody = await readJsonBody(req).catch(() => ({}));
     const targetSid = String(stopBody.sessionId || "").trim();
     let stopped = false;
@@ -1799,7 +1863,7 @@ const server = http.createServer(async (req, res) => {
     });
   }
 
-  if (req.method === "GET" && url === "/v1/quota") {
+  if (req.method === "GET" && (url === "/v1/quota" || url === "/v1/usage")) {
     const usageRes = await runCmd(["usage"], { timeoutMs: 15000 });
     const raw = stripAnsi(usageRes.stdout || usageRes.stderr);
     return sendJson(res, 200, {
@@ -2543,7 +2607,7 @@ const server = http.createServer(async (req, res) => {
 });
 
 server.listen(PORT, HOST, () => {
-  console.log(`[Venom-AGY Bridge] Running on http://${HOST}:${PORT} (wrapping ${AGY_BIN})`);
+  console.log(`[AVENCODE-Cloud Bridge] Running on http://${HOST}:${PORT} (auth=${CLOUD_TOKEN ? "bearer" : "open"}, agy=${AGY_BIN})`);
   console.log(`[Venom-AGY Bridge] Live NDJSON streaming (/v1/chat/stream), Persistent Auth Vault & Silent Keep-Alive ready!`);
   // Auto sign-in warm-up & 30-min silent OAuth token keep-alive
   setTimeout(() => {

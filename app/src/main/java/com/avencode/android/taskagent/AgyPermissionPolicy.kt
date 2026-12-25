@@ -209,9 +209,10 @@ object AgyPermissionStore {
     private val jsonMedia = "application/json; charset=utf-8".toMediaType()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val httpClient = OkHttpClient.Builder()
-        .connectTimeout(5, TimeUnit.SECONDS)
-        .readTimeout(8, TimeUnit.SECONDS)
-        .writeTimeout(5, TimeUnit.SECONDS)
+        .addInterceptor(com.avencode.android.cloud.CloudServerConfig.cloudAuthInterceptor())
+        .connectTimeout(8, TimeUnit.SECONDS)
+        .readTimeout(12, TimeUnit.SECONDS)
+        .writeTimeout(8, TimeUnit.SECONDS)
         .build()
 
     private val _modeFlow = MutableStateFlow(AgyPolicyMode.ASK)
@@ -224,7 +225,7 @@ object AgyPermissionStore {
     private var initialized = false
 
     @Volatile
-    private var bridgeBaseUrl: String = "http://127.0.0.1:8787"
+    private var bridgeBaseUrl: String = ""
 
     fun setBridgeUrl(url: String) {
         if (url.isNotBlank()) bridgeBaseUrl = url.trim().trimEnd('/')
@@ -365,7 +366,10 @@ object AgyPermissionStore {
         rules: List<AgyAlwaysAllowRule> = _rulesFlow.value,
         onDone: ((Boolean) -> Unit)? = null
     ) {
-        val url = "${bridgeBaseUrl.trimEnd('/')}/v1/permissions/mode"
+        val activeBase = bridgeBaseUrl.trimEnd('/').ifBlank {
+            com.avencode.android.cloud.CloudServerConfig.getBaseUrl().trimEnd('/')
+        }
+        val url = "$activeBase/v1/permissions/mode"
         scope.launch {
             val ok = runCatching {
                 val payload = buildJsonObject {

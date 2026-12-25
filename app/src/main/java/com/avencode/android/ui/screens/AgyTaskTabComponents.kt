@@ -427,6 +427,7 @@ fun AgyGoogleAuthCard(
     onCancelVerify: () -> Unit,
     onRetry: () -> Unit,
     onStartEngineClick: () -> Unit,
+    onOpenServerSettings: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     // Progressive Sign-In flow: HIDE Authorize code field initially!
@@ -561,7 +562,7 @@ fun AgyGoogleAuthCard(
                         modifier = Modifier.size(16.dp)
                     )
                     Text(
-                        text = "Linux engine is starting — tap here to restart or tap Sign in below to auto-start.",
+                        text = "Cloud Server is unreachable — tap to reconnect or open Server Settings.",
                         style = MaterialTheme.typography.labelSmall,
                         color = VenomColors.AmberAccent,
                         modifier = Modifier.weight(1f)
@@ -588,22 +589,59 @@ fun AgyGoogleAuthCard(
                 Spacer(modifier = Modifier.height(14.dp))
             }
 
-            // Error / Offline / Cancelled honest banners
+            // Error / Offline / Cancelled honest banners (friendly HTTP 401 message + zero raw JSON)
+            val isTokenMismatch = com.avencode.android.cloud.CloudServerConfig.isUnauthorizedError(authState.errorMessage)
             when (authState.phase) {
                 AgyAuthCardPhase.INVALID_OR_EXPIRED -> {
                     AuthFeedbackBanner(
                         iconRes = R.drawable.ic_error,
                         accent = VenomColors.CrimsonAccent,
-                        message = authState.errorMessage ?: "Invalid or expired Authorize code. Re-open browser and paste a fresh code."
+                        message = if (isTokenMismatch) {
+                            com.avencode.android.cloud.CloudServerConfig.FRIENDLY_401_MESSAGE
+                        } else {
+                            authState.errorMessage ?: "Invalid or expired Authorize code. Open Google Sign-In and paste a fresh code."
+                        }
                     )
+                    if (isTokenMismatch) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Button(
+                            onClick = onOpenServerSettings,
+                            shape = RoundedCornerShape(14.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = VenomColors.CyanAccent,
+                                contentColor = VenomColors.onAccent(VenomColors.CyanAccent)
+                            ),
+                            modifier = Modifier.fillMaxWidth().height(44.dp)
+                        ) {
+                            Text("Open Server Settings", fontWeight = FontWeight.Bold)
+                        }
+                    }
                     Spacer(modifier = Modifier.height(12.dp))
                 }
                 AgyAuthCardPhase.OFFLINE_OR_TIMEOUT -> {
                     AuthFeedbackBanner(
                         iconRes = R.drawable.ic_circle_alert,
                         accent = VenomColors.AmberAccent,
-                        message = authState.errorMessage ?: "No internet connection or request timed out. Check connection and retry."
+                        message = if (isTokenMismatch) {
+                            com.avencode.android.cloud.CloudServerConfig.FRIENDLY_401_MESSAGE
+                        } else {
+                            authState.errorMessage ?: "Cloud Server unreachable or timed out. Check connection and retry."
+                        }
                     )
+                    if (isTokenMismatch) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Button(
+                            onClick = onOpenServerSettings,
+                            shape = RoundedCornerShape(14.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = VenomColors.CyanAccent,
+                                contentColor = VenomColors.onAccent(VenomColors.CyanAccent)
+                            ),
+                            modifier = Modifier.fillMaxWidth().height(44.dp)
+                        ) {
+                            Text("Open Server Settings", fontWeight = FontWeight.Bold)
+                        }
+                    }
                     Spacer(modifier = Modifier.height(12.dp))
                 }
                 AgyAuthCardPhase.CANCELLED -> {
@@ -617,7 +655,7 @@ fun AgyGoogleAuthCard(
                 else -> Unit
             }
 
-            // Primary Sign in with Google CTA
+            // ONE clean primary Google Sign-In CTA (zero duplicate buttons)
             Button(
                 onClick = {
                     waitingForBrowserReturn = true
@@ -651,10 +689,10 @@ fun AgyGoogleAuthCard(
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = if (authState.phase == AgyAuthCardPhase.INVALID_OR_EXPIRED) {
-                            "Re-open Google Sign-In"
+                        text = if (authState.phase == AgyAuthCardPhase.EMPTY) {
+                            "Continue with Google"
                         } else {
-                            "Sign in with Google"
+                            "Open Google Sign-In"
                         },
                         fontWeight = FontWeight.Bold
                     )
@@ -736,49 +774,40 @@ fun AgyGoogleAuthCard(
                 }
             }
 
-            // Subtle manual Verify fallback (when typed char-by-char) or Retry button on error/offline
-            if (authState.phase == AgyAuthCardPhase.OFFLINE_OR_TIMEOUT || authState.phase == AgyAuthCardPhase.INVALID_OR_EXPIRED) {
+            // ONE clean Verify Code button + small secondary Retry text button ONLY on error
+            if (authState.phase != AgyAuthCardPhase.VERIFYING && (showCodeField || authState.codeInput.isNotBlank())) {
                 Spacer(modifier = Modifier.height(10.dp))
+                Button(
+                    onClick = onManualVerifyClick,
+                    enabled = authState.codeInput.isNotBlank(),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = VenomColors.CyanAccent,
+                        contentColor = VenomColors.onAccent(VenomColors.CyanAccent)
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(44.dp)
+                ) {
+                    Text("Verify Code", fontWeight = FontWeight.Bold)
+                }
+            }
+
+            if (authState.phase == AgyAuthCardPhase.OFFLINE_OR_TIMEOUT || authState.phase == AgyAuthCardPhase.INVALID_OR_EXPIRED) {
+                Spacer(modifier = Modifier.height(4.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.Center
                 ) {
-                    OutlinedButton(
-                        onClick = onRetry,
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.weight(1f)
-                    ) {
+                    TextButton(onClick = onRetry) {
                         Icon(
                             painter = painterResource(id = R.drawable.ic_refresh),
                             contentDescription = null,
                             tint = VenomColors.CyanAccent,
-                            modifier = Modifier.size(16.dp)
+                            modifier = Modifier.size(15.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Retry", color = VenomColors.TextPrimary, fontWeight = FontWeight.SemiBold)
-                    }
-                    if (authState.phase == AgyAuthCardPhase.INVALID_OR_EXPIRED) {
-                        Button(
-                            onClick = onSignInClick,
-                            shape = RoundedCornerShape(14.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = VenomColors.CyanAccent,
-                                contentColor = VenomColors.onAccent(VenomColors.CyanAccent)
-                            ),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Text("Re-open Browser", maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
-                        }
-                    }
-                }
-            } else if (authState.isManualSubmitVisible && authState.phase != AgyAuthCardPhase.VERIFYING) {
-                Spacer(modifier = Modifier.height(8.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End
-                ) {
-                    TextButton(onClick = onManualVerifyClick) {
-                        Text("Verify code", color = VenomColors.CyanAccent, fontWeight = FontWeight.Bold)
+                        Text("Retry", color = VenomColors.TextSecondary, fontWeight = FontWeight.SemiBold)
                     }
                 }
             }

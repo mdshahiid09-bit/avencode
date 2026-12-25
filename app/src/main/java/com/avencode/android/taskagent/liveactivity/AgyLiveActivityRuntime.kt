@@ -25,14 +25,15 @@ import java.util.concurrent.TimeUnit
 object AgyLiveActivityRuntime {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val httpClient = OkHttpClient.Builder()
-        .connectTimeout(5, TimeUnit.SECONDS)
-        .readTimeout(10, TimeUnit.SECONDS)
+        .addInterceptor(com.avencode.android.cloud.CloudServerConfig.cloudAuthInterceptor())
+        .connectTimeout(8, TimeUnit.SECONDS)
+        .readTimeout(15, TimeUnit.SECONDS)
         .build()
     private val jsonMedia = "application/json; charset=utf-8".toMediaType()
 
     @Volatile private var db: AgyActivityEventDb? = null
     @Volatile private var appContext: Context? = null
-    @Volatile private var bridgeBaseUrl: String = "http://127.0.0.1:8787"
+    @Volatile private var bridgeBaseUrl: String = ""
 
     private val _eventsBySession = MutableStateFlow<Map<String, List<AgyActivityEvent>>>(emptyMap())
     val eventsBySession: StateFlow<Map<String, List<AgyActivityEvent>>> = _eventsBySession.asStateFlow()
@@ -43,7 +44,7 @@ object AgyLiveActivityRuntime {
     private val _pendingApprovals = MutableStateFlow<List<AgyApprovalRequest>>(emptyList())
     val pendingApprovals: StateFlow<List<AgyApprovalRequest>> = _pendingApprovals.asStateFlow()
 
-    fun init(context: Context, baseUrl: String = "http://127.0.0.1:8787") {
+    fun init(context: Context, baseUrl: String = "") {
         val app = context.applicationContext
         appContext = app
         if (baseUrl.isNotBlank()) bridgeBaseUrl = baseUrl.trimEnd('/')
@@ -160,7 +161,10 @@ object AgyLiveActivityRuntime {
                 )
             }
         }
-        val url = "${bridgeBaseUrl.trimEnd('/')}/v1/approvals/decide"
+        val activeBase = bridgeBaseUrl.trimEnd('/').ifBlank {
+            com.avencode.android.cloud.CloudServerConfig.getBaseUrl().trimEnd('/')
+        }
+        val url = "$activeBase/v1/approvals/decide"
         scope.launch {
             val ok = runCatching {
                 val payload = buildJsonObject {

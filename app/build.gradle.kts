@@ -5,6 +5,9 @@ plugins {
     id("org.jetbrains.kotlin.plugin.serialization")
 }
 
+val defaultCloudUrl = (project.findProperty("AVENCODE_DEFAULT_CLOUD_URL") as String?) ?: ""
+val defaultCloudToken = (project.findProperty("AVENCODE_DEFAULT_CLOUD_TOKEN") as String?) ?: ""
+
 android {
     namespace = "com.avencode.android"
     compileSdk = 35
@@ -13,10 +16,13 @@ android {
         applicationId = "com.avencode.android"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "2.0.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        buildConfigField("String", "DEFAULT_CLOUD_URL", "\"$defaultCloudUrl\"")
+        buildConfigField("String", "DEFAULT_CLOUD_TOKEN", "\"$defaultCloudToken\"")
 
         ndk {
             abiFilters += listOf("arm64-v8a")
@@ -60,9 +66,6 @@ android {
     packaging {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
-        }
-        jniLibs {
-            useLegacyPackaging = true
         }
     }
 

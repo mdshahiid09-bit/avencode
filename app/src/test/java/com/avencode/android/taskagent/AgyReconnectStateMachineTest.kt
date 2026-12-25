@@ -42,7 +42,7 @@ class AgyReconnectStateMachineTest {
             ensureBridgeStarted = { starts++ },
             restartBridge = { restarts++ },
             probeStatus = {
-                AgyBridgeStatus(bridgeOnline = false, authenticated = false, errorMessage = "Connection refused on :8787")
+                AgyBridgeStatus(bridgeOnline = false, authenticated = false, errorMessage = "Cloud Server unreachable")
             },
             delayFn = {}
         )

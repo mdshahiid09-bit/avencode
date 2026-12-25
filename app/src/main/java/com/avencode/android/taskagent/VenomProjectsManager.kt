@@ -116,7 +116,7 @@ class VenomProjectsManager(context: Context) {
     fun buildReactLocalhostPrompt(project: VenomProjectItem): String {
         return "Open and serve the project at '${project.absolutePath}' on localhost right now. " +
             "If it is a React/Vite project (package.json present), run npm install (if node_modules missing) and npm run build, " +
-            "then serve it on persistent localhost and return the exact live http://127.0.0.1:8788/index.html URL."
+            "then return a clean summary and entry file path for preview."
     }
 
     fun buildAndroidApkMasterPrompt(projectName: String, mode: String, requirements: String): String {

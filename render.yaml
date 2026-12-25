@@ -1,0 +1,18 @@
+services:
+  - type: web
+    name: avencode-cloud-bridge
+    runtime: docker
+    rootDir: server
+    dockerfilePath: ./Dockerfile
+    plan: free
+    healthCheckPath: /v1/health
+    autoDeploy: true
+    envVars:
+      - key: PORT
+        value: "8080"
+      - key: HOST
+        value: "0.0.0.0"
+      - key: AVENCODE_CLOUD_TOKEN
+        generateValue: true
+      - key: AGY_AUTH_BUNDLE_B64
+        sync: false

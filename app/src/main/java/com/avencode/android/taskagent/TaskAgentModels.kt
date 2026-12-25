@@ -33,8 +33,8 @@ enum class TaskAiProvider(
         defaultBaseUrl = "https://api.deepseek.com/v1"
     ),
     ANTIGRAVITY_CLI(
-        displayName = "Venom Code",
-        defaultBaseUrl = "http://127.0.0.1:8787"
+        displayName = "AVENCODE Cloud",
+        defaultBaseUrl = ""
     ),
     CUSTOM(
         displayName = "Custom OpenAI-Compatible",
@@ -97,7 +97,7 @@ data class TaskAgentConfig(
     val needsValidationProviders: Set<String> = emptySet(),
     val useHeavyModelForComplex: Boolean = false,
     val customBaseUrl: String = "",
-    val agyBridgeUrl: String = "http://127.0.0.1:8787",
+    val agyBridgeUrl: String = "",
     val agyEffort: String = "high",
     val agyMode: String = "accept-edits",
     val agyAgent: String = "",

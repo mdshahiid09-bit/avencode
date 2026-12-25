@@ -25,22 +25,25 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.core.content.ContextCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.avencode.android.cloud.CloudServerConfig
 import com.avencode.android.taskagent.AgyColorScheme
+import com.avencode.android.taskagent.AgyPermissionStore
 import com.avencode.android.taskagent.AgyReferencePreferences
 import com.avencode.android.taskagent.TaskAgentOrchestrator
 import com.avencode.android.taskagent.TaskAgentRuntimeBridge
-import com.avencode.android.terminal.LinuxEnvStatus
+import com.avencode.android.taskagent.liveactivity.AgyLiveActivityRuntime
 import com.avencode.android.terminal.VenomBridgeService
-import com.avencode.android.terminal.VenomLinuxEnvManager
 import com.avencode.android.ui.screens.AvencodeSetupScreen
 import com.avencode.android.ui.screens.TaskAgentSettingsScreen
 import com.avencode.android.ui.screens.TasksTabBody
 import com.avencode.android.ui.theme.AvencodeTheme
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
 
@@ -65,6 +68,8 @@ class MainActivity : ComponentActivity() {
             )
         )
 
+        CloudServerConfig.init(applicationContext)
+
         orchestrator = TaskAgentRuntimeBridge.orchestrator ?: TaskAgentOrchestrator(
             context = applicationContext,
             fallbackGeminiKeyProvider = { "" },
@@ -79,16 +84,12 @@ class MainActivity : ComponentActivity() {
         handleDeepLinkIntent(intent)
         requestNotificationPermissionIfNeeded()
 
-        if (VenomLinuxEnvManager.isInstalled(applicationContext)) {
-            VenomBridgeService.start(
-                applicationContext,
-                keepAlive24x7 = VenomBridgeService.getSavedKeepAlive(applicationContext)
-            )
-        }
-
         setContent {
             LaunchedEffect(Unit) {
                 AgyReferencePreferences.ensureLoaded(applicationContext)
+                if (CloudServerConfig.isConfigured()) {
+                    VenomBridgeService.start(applicationContext, keepAlive24x7 = true)
+                }
             }
             val colorSchemePref by AgyReferencePreferences.colorSchemeFlow.collectAsStateWithLifecycle()
             val isSystemDark = androidx.compose.foundation.isSystemInDarkTheme()
@@ -150,24 +151,26 @@ private fun AvencodeRoot(
     onSessionDeepLinkConsumed: () -> Unit
 ) {
     val taskState by orchestrator.uiState.collectAsStateWithLifecycle()
-    val linuxState by VenomLinuxEnvManager.state.collectAsStateWithLifecycle()
+    val cloudState by CloudServerConfig.state.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
 
-    var hasEnteredStudio by remember {
-        mutableStateOf(VenomLinuxEnvManager.isInstalled(context))
-    }
+    var hasEnteredStudio by remember { mutableStateOf(false) }
     var activeScreen by remember {
         mutableStateOf(
-            if (VenomLinuxEnvManager.isInstalled(context)) AvencodeScreen.STUDIO
-            else AvencodeScreen.SETUP
+            if (cloudState.online) AvencodeScreen.STUDIO else AvencodeScreen.SETUP
         )
     }
 
-    LaunchedEffect(linuxState.status) {
-        if (linuxState.status == LinuxEnvStatus.INSTALLED && !hasEnteredStudio && activeScreen == AvencodeScreen.SETUP) {
-            VenomBridgeService.start(
-                context,
-                keepAlive24x7 = VenomBridgeService.getSavedKeepAlive(context)
-            )
+    // Automatically enter Studio (Google Sign-In / Chat) once /v1/health returns 200 OK
+    LaunchedEffect(cloudState.online) {
+        if (cloudState.online && activeScreen == AvencodeScreen.SETUP) {
+            val url = CloudServerConfig.getBaseUrl()
+            orchestrator.updateConfig { it.copy(agyBridgeUrl = url) }
+            AgyLiveActivityRuntime.setBridgeUrl(url)
+            AgyPermissionStore.setBridgeUrl(url)
+            orchestrator.refreshAgyBridgeStatus()
+            hasEnteredStudio = true
+            activeScreen = AvencodeScreen.STUDIO
         }
     }
 
@@ -196,31 +199,33 @@ private fun AvencodeRoot(
         when (activeScreen) {
             AvencodeScreen.SETUP -> {
                 AvencodeSetupScreen(
-                    linuxState = linuxState,
-                    onInstallClick = {
-                        VenomLinuxEnvManager.startInstall(context)
-                    },
-                    onSoftRepairClick = {
-                        val ok = VenomLinuxEnvManager.softRepairIfPresent(context)
-                        if (ok) {
-                            showToast("RootFS soft-repaired without redownload.")
-                            VenomBridgeService.start(
-                                context,
-                                keepAlive24x7 = VenomBridgeService.getSavedKeepAlive(context)
-                            )
-                        } else {
-                            showToast("No existing RootFS found. Tap Download & Install.")
+                    cloudState = cloudState,
+                    initialToken = CloudServerConfig.getToken(),
+                    onTestAndSave = { rawUrl, rawToken ->
+                        CloudServerConfig.saveConfig(context, rawUrl, rawToken)
+                        val url = CloudServerConfig.getBaseUrl()
+                        orchestrator.updateConfig { it.copy(agyBridgeUrl = url) }
+                        AgyLiveActivityRuntime.setBridgeUrl(url)
+                        AgyPermissionStore.setBridgeUrl(url)
+                        scope.launch {
+                            val res = CloudServerConfig.checkHealth(url)
+                            if (res.ok) {
+                                VenomBridgeService.start(context, keepAlive24x7 = true)
+                                orchestrator.refreshAgyBridgeStatus()
+                                showToast("Connected to AVENCODE Cloud Server!")
+                                hasEnteredStudio = true
+                                activeScreen = AvencodeScreen.STUDIO
+                            } else {
+                                showToast(res.errorMessage.ifBlank { "Cloud Server unreachable." })
+                            }
                         }
                     },
-                    onCancelClick = {
-                        VenomLinuxEnvManager.cancelInstall(context)
+                    onOpenSettings = {
+                        activeScreen = AvencodeScreen.SETTINGS
                     },
                     onContinueToStudio = {
                         hasEnteredStudio = true
                         activeScreen = AvencodeScreen.STUDIO
-                    },
-                    onOpenSettings = {
-                        activeScreen = AvencodeScreen.SETTINGS
                     }
                 )
             }
@@ -247,7 +252,7 @@ private fun AvencodeRoot(
                     onModifyFileWithAi = { artifact, instruction ->
                         orchestrator.modifyFileWithAi(artifact, instruction)
                     },
-                    onRegenerateMedia = { artifact, prompt ->
+                    onRegenerateMedia = { _, prompt ->
                         orchestrator.submitUserPrompt(prompt)
                     },
                     onOpenTaskSettings = {

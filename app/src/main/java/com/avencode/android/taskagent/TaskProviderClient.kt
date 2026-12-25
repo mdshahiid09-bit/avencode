@@ -75,6 +75,7 @@ class TaskProviderClient(context: Context) {
     private val jsonMedia = "application/json; charset=utf-8".toMediaType()
 
     private val httpClient = OkHttpClient.Builder()
+        .addInterceptor(com.avencode.android.cloud.CloudServerConfig.cloudAuthInterceptor())
         .connectTimeout(25, TimeUnit.SECONDS)
         .readTimeout(90, TimeUnit.SECONDS)
         .writeTimeout(45, TimeUnit.SECONDS)
@@ -1151,36 +1152,14 @@ class TaskProviderClient(context: Context) {
     }
 
     @Volatile var preferNativeTermuxBridge: Boolean = false
-    @Volatile private var cachedTermuxAlive: Boolean = false
-    @Volatile private var cachedTermuxCheckedAtMs: Long = 0L
-
-    private fun isNativeTermuxBridgeAliveCached(): Boolean {
-        val now = System.currentTimeMillis()
-        if (now - cachedTermuxCheckedAtMs < 8000L) return cachedTermuxAlive
-        cachedTermuxCheckedAtMs = now
-        cachedTermuxAlive = runCatching {
-            val fastClient = httpClient.newBuilder()
-                .connectTimeout(350, TimeUnit.MILLISECONDS)
-                .readTimeout(450, TimeUnit.MILLISECONDS)
-                .build()
-            val req = Request.Builder().url("http://127.0.0.1:8799/v1/ping").get().build()
-            fastClient.newCall(req).execute().use { resp ->
-                resp.isSuccessful && resp.body?.string().orEmpty().contains("venom-agy-bridge")
-            }
-        }.getOrDefault(false)
-        return cachedTermuxAlive
-    }
 
     private fun normalizeBridgeBaseUrl(rawUrl: String): String {
-        if (preferNativeTermuxBridge && isNativeTermuxBridgeAliveCached()) {
-            return "http://127.0.0.1:8799"
-        }
-        val svcState = com.avencode.android.terminal.VenomBridgeService.state.value
+        val cloudUrl = com.avencode.android.cloud.CloudServerConfig.getBaseUrl()
         val cleaned = rawUrl.trim().trimEnd('/').removeSuffix("/v1")
-        if (svcState.bridgeReachable && (cleaned.isBlank() || cleaned.startsWith("http://127.0.0.1:") || cleaned.startsWith("http://localhost:"))) {
-            return com.avencode.android.terminal.VenomBridgeService.activeBaseUrl()
+        if (cleaned.startsWith("https://", ignoreCase = true)) {
+            return cleaned
         }
-        return cleaned.ifBlank { com.avencode.android.terminal.VenomBridgeService.activeBaseUrl() }
+        return cloudUrl
     }
 
     data class FileCodeDiffResult(
@@ -1243,9 +1222,9 @@ class TaskProviderClient(context: Context) {
                 val raw = resp.body?.string().orEmpty()
                 if (!resp.isSuccessful) {
                     return@runCatching AgyBridgeStatus(
-                        bridgeOnline = false,
+                        bridgeOnline = resp.code == 401 || resp.code == 403,
                         lastCheckedMs = System.currentTimeMillis(),
-                        errorMessage = "Bridge HTTP ${resp.code}"
+                        errorMessage = com.avencode.android.cloud.CloudServerConfig.friendlyErrorMessage(resp.code, raw)
                     )
                 }
                 val root = json.parseToJsonElement(raw).jsonObject
@@ -1259,14 +1238,14 @@ class TaskProviderClient(context: Context) {
                     agyInstalled = true,
                     authenticated = false,
                     lastCheckedMs = System.currentTimeMillis(),
-                    errorMessage = "Built-In Linux Engine online — Sign-In ready."
+                    errorMessage = "Cloud Server online — Sign-In ready."
                 )
             } else {
                 AgyBridgeStatus(
                     bridgeOnline = false,
                     authenticated = false,
                     lastCheckedMs = System.currentTimeMillis(),
-                    errorMessage = "Built-In Linux Engine offline. Tasks Settings -> Built-In Linux Engine se start karein."
+                    errorMessage = "Cloud Server unreachable. Check URL and Token in Settings."
                 )
             }
         }
@@ -1297,7 +1276,9 @@ class TaskProviderClient(context: Context) {
                 .build()
             httpClient.newCall(req).execute().use { resp ->
                 val raw = resp.body?.string().orEmpty()
-                if (!resp.isSuccessful) error("Bridge HTTP ${resp.code} ($base/v1/auth/login): $raw")
+                if (!resp.isSuccessful) {
+                    error(com.avencode.android.cloud.CloudServerConfig.friendlyErrorMessage(resp.code, raw))
+                }
                 val root = json.parseToJsonElement(raw).jsonObject
                 val authUrl = root["authUrl"]?.jsonPrimitive?.contentOrNull.orEmpty()
                 val msg = root["message"]?.jsonPrimitive?.contentOrNull.orEmpty()
@@ -1319,7 +1300,9 @@ class TaskProviderClient(context: Context) {
                 .build()
             httpClient.newCall(req).execute().use { resp ->
                 val raw = resp.body?.string().orEmpty()
-                if (!resp.isSuccessful) error("Bridge HTTP ${resp.code} ($base/v1/auth/submit-code): $raw")
+                if (!resp.isSuccessful) {
+                    error(com.avencode.android.cloud.CloudServerConfig.friendlyErrorMessage(resp.code, raw))
+                }
                 val root = json.parseToJsonElement(raw).jsonObject
                 val st = parseAgyBridgeStatusJson(root)
                 val msg = root["message"]?.jsonPrimitive?.contentOrNull.orEmpty()
@@ -1345,7 +1328,9 @@ class TaskProviderClient(context: Context) {
                 .build()
             httpClient.newCall(req).execute().use { resp ->
                 val raw = resp.body?.string().orEmpty()
-                if (!resp.isSuccessful) error("Bridge HTTP ${resp.code}: $raw")
+                if (!resp.isSuccessful) {
+                    error(com.avencode.android.cloud.CloudServerConfig.friendlyErrorMessage(resp.code, raw))
+                }
                 val root = json.parseToJsonElement(raw).jsonObject
                 fun listOfKey(k: String) =
                     (root[k] as? JsonArray)?.mapNotNull { runCatching { it.jsonPrimitive.contentOrNull }.getOrNull() }?.filter { it.isNotBlank() }.orEmpty()
