@@ -155,8 +155,8 @@ object CloudServerConfig {
     }
 
     /**
-     * OkHttp interceptor that automatically injects `Authorization: Bearer <token>`
-     * on every authenticated `/v1/*` call except unauthenticated `GET /v1/health`.
+     * OkHttp interceptor that automatically injects Authorization: Bearer token
+     * on every authenticated /v1 endpoint except unauthenticated GET /v1/health.
      */
     fun cloudAuthInterceptor(): Interceptor = Interceptor { chain ->
         val original = chain.request()
