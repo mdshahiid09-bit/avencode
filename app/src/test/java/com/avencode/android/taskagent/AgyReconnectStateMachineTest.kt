@@ -50,7 +50,7 @@ class AgyReconnectStateMachineTest {
         assertEquals(1, restarts)
         assertTrue(outcome.reconnectFailed)
         assertEquals(AgySessionAuthState.BOOTING_WITH_SAVED_SESSION, outcome.finalState)
-        assertTrue(outcome.failureReason.contains("Connection refused"))
+        assertTrue(outcome.failureReason.contains("Cloud Server unreachable"))
         // Must NOT falsely show Sign in with Google!
         assertFalse(AgyAuthPersistenceMirror.shouldShowGoogleSignInCard(outcome.finalState))
     }
